@@ -13,6 +13,11 @@ button:disabled{opacity:.4}
 .carton button{background:transparent;color:inherit}
 .carton button.si{background:#ffcc33;color:#000}
 #aviso{font-weight:700}
+.tablero{display:grid;grid-template-columns:repeat(16,1fr);gap:2px;font-size:11px;text-align:center}
+.tablero span{padding:4px 0;border-radius:4px;border:1px solid #8885}
+.tablero b{color:var(--a);font-size:15px}
+.tablero .si{background:#ffcc33;color:#000;font-weight:700}
+.letras{text-align:center;font-weight:800;font-size:24px}
 </style></head><body>
 <h1>Sala de juegos</h1>
 <p id="aviso"></p>
@@ -177,7 +182,11 @@ function pintar(){
   if(E.juego==='bingo'){
     const ultima=d.bolas.at(-1),marca=E.n+'-'+d.bolas.length;
     if(ultima&&!d.gana&&cantada!==marca){cantada=marca;cantar(ultima)}
-    add(el('h2',d.gana?'¡Bingo de '+nom(d.gana)+'!':'Bola: '+(d.bolas.at(-1)??'—')),el('p','Salieron: '+d.bolas.join(', ')));
+    add(el('h2',d.gana?'¡Bingo de '+nom(d.gana)+'!':'Bola: '+(ultima?'BINGO'[(ultima-1)/15|0]+' '+ultima:'—')));
+    const t=el('div');t.className='tablero';
+    [...'BINGO'].forEach((letra,f)=>{t.append(el('b',letra));for(let k=1;k<=15;k++){const n=f*15+k,c=el('span',n);if(d.bolas.includes(n))c.className='si';t.append(c)}});
+    add(t,el('h3','Tu cartón'));
+    const h=el('div');h.className='carton letras';[...'BINGO'].forEach(x=>h.append(el('span',x)));add(h);
     const g=el('div');g.className='carton';
     carton.forEach(n=>{const b=el('button',n||'★',()=>{if(d.bolas.includes(n)){marcas.add(n);pintar()}});if(marcas.has(n))b.className='si';g.append(b)});
     add(g);
