@@ -28,8 +28,8 @@ button:disabled{opacity:.4}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
 // ▼ PEGA AQUÍ TUS DATOS DE SUPABASE (Project Settings → API)
-const SUPABASE_URL='https://TU-PROYECTO.supabase.co';
-const SUPABASE_KEY='TU_CLAVE_ANON_PUBLICA';
+const SUPABASE_URL='https://dbirhkvjtoskplopgrcy.supabase.co';
+const SUPABASE_KEY='sb_publishable_6hshHKvlCb3SAm9fkTsEzA_Ma8Ouq8E';
 
 const $=i=>document.getElementById(i);
 const yo=Math.random().toString(36).slice(2,10);
@@ -44,7 +44,7 @@ const publicar=()=>enviar('estado',E);
 function entrar(codigo,crea){
   nombre=$('nombre').value.trim();
   if(!nombre||!/^[A-Z0-9]{4}$/.test(codigo))return aviso('Escribe tu nombre y un código de 4 caracteres.');
-  if(SUPABASE_URL.includes('TU-PROYECTO'))return aviso('Falta poner la URL y la clave de Supabase en el archivo.');
+  if(!SUPABASE_URL)return aviso('Falta poner la URL y la clave de Supabase en el archivo.');
   sb=sb||supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
   host=crea;sala=codigo;
   if(host)E={juego:null,j:{[yo]:{n:nombre,p:0}},n:0};
@@ -64,7 +64,7 @@ async function guardar(id,juego,puntos){
   if(error)aviso('No se guardaron los puntos. ¿Ejecutaste el SQL?');
 }
 $('ver').onclick=async()=>{
-  if(SUPABASE_URL.includes('TU-PROYECTO'))return aviso('Falta poner la URL y la clave de Supabase en el archivo.');
+  if(!SUPABASE_URL)return aviso('Falta poner la URL y la clave de Supabase en el archivo.');
   sb=sb||supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
   const {data,error}=await sb.from('puntajes').select('nombre,puntos').order('id',{ascending:false}).limit(1000);
   if(error)return aviso('No se pudo leer el ranking. ¿Ejecutaste el SQL?');
