@@ -115,7 +115,22 @@ function iniciar(juego){
   if(juego==='num')E.d={par:ids.slice(0,2),ok:{},g:[],turno:yo,gana:null};
   if(juego==='tuti')E.d={fase:'escribir',letra:'ABCDEFGHILMNOPRST'[Math.random()*17|0],r:{}};
   if(juego==='bingo')E.d={bolas:[],gana:null};
+  clearInterval(reloj);
+  if(juego==='bingo')reloj=setInterval(sacarBola,5000);
   publicar();
+}
+let reloj,cantada=0;
+// El anfitrión saca una bola sola cada 5 segundos
+function sacarBola(){
+  const d=E.d;
+  if(E.juego!=='bingo'||d.gana||d.bolas.length>=75)return clearInterval(reloj);
+  let n;do n=1+Math.random()*75|0;while(d.bolas.includes(n));
+  d.bolas.push(n);publicar();
+}
+function cantar(n){
+  if(!window.speechSynthesis)return;
+  const v=new SpeechSynthesisUtterance('BINGO'[(n-1)/15|0]+', '+n);v.lang='es-ES';
+  speechSynthesis.cancel();speechSynthesis.speak(v);
 }
 function nuevoCarton(){
   const cols=[0,1,2,3,4].map(c=>Array.from({length:15},(_,i)=>c*15+i+1).sort(()=>Math.random()-.5));
@@ -160,12 +175,13 @@ function pintar(){
     else Object.entries(d.r).forEach(([id,r])=>add(el('p',nom(id)+': '+r.map(x=>x||'—').join(', '))));
   }
   if(E.juego==='bingo'){
+    const ultima=d.bolas.at(-1),marca=E.n+'-'+d.bolas.length;
+    if(ultima&&!d.gana&&cantada!==marca){cantada=marca;cantar(ultima)}
     add(el('h2',d.gana?'¡Bingo de '+nom(d.gana)+'!':'Bola: '+(d.bolas.at(-1)??'—')),el('p','Salieron: '+d.bolas.join(', ')));
     const g=el('div');g.className='carton';
     carton.forEach(n=>{const b=el('button',n||'★',()=>{if(d.bolas.includes(n)){marcas.add(n);pintar()}});if(marcas.has(n))b.className='si';g.append(b)});
     add(g);
     if(!d.gana)add(el('button','¡Bingo!',()=>accion({t:'bingo',c:carton})));
-    if(host&&!d.gana&&d.bolas.length<75)add(el('button','Sacar bola',()=>{let n;do n=1+Math.random()*75|0;while(d.bolas.includes(n));d.bolas.push(n);publicar()}));
   }
 }
 </script></body></html>
