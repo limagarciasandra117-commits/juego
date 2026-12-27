@@ -23,6 +23,8 @@ button:disabled{opacity:.4}
 <button id="unirse">Unirme</button>
 </div>
 <div id="juego"></div>
+<button id="ver">Ver ranking</button>
+<ol id="ranking"></ol>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
 // ▼ PEGA AQUÍ TUS DATOS DE SUPABASE (Project Settings → API)
@@ -57,6 +59,21 @@ function entrar(codigo,crea){
 $('crear').onclick=()=>entrar(Math.random().toString(36).slice(2,6).toUpperCase().padEnd(4,'X'),true);
 $('unirse').onclick=()=>entrar($('codigo').value.trim().toUpperCase(),false);
 
+async function guardar(id,juego,puntos){
+  const {error}=await sb.from('puntajes').insert({nombre:E.j[id].n,juego,puntos});
+  if(error)aviso('No se guardaron los puntos. ¿Ejecutaste el SQL?');
+}
+$('ver').onclick=async()=>{
+  if(SUPABASE_URL.includes('TU-PROYECTO'))return aviso('Falta poner la URL y la clave de Supabase en el archivo.');
+  sb=sb||supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+  const {data,error}=await sb.from('puntajes').select('nombre,puntos').order('id',{ascending:false}).limit(1000);
+  if(error)return aviso('No se pudo leer el ranking. ¿Ejecutaste el SQL?');
+  const t={};
+  data.forEach(x=>{const k=limpio(x.nombre);t[k]=t[k]||{n:x.nombre,p:0};t[k].p+=x.puntos});
+  const l=Object.values(t).sort((a,b)=>b.p-a.p);
+  $('ranking').replaceChildren(...(l.length?l.map(x=>el('li',x.n+': '+x.p+' puntos')):[el('p','Todavía no hay puntos.')]));
+};
+
 // Solo el navegador que creó la sala decide el estado del juego
 function procesar(a){
   if(a.t==='entrar')E.j[a.id]=E.j[a.id]||{n:a.nombre,p:0};
@@ -65,7 +82,7 @@ function procesar(a){
     if(a.t==='listo'&&d.par.includes(a.id))d.ok[a.id]=true;
     if(a.t==='adivina'&&a.id===d.turno&&!pend&&!d.gana)d.g.push({by:a.id,v:a.v,r:null});
     const u=d.g[d.g.length-1];
-    if(a.t==='resp'&&u&&u.r===null&&a.id!==u.by&&d.par.includes(a.id)){u.r=a.r;if(a.r===0)d.gana=u.by;else d.turno=a.id}
+    if(a.t==='resp'&&u&&u.r===null&&a.id!==u.by&&d.par.includes(a.id)){u.r=a.r;if(a.r===0){d.gana=u.by;E.j[u.by].p+=100;guardar(u.by,'num',100)}else d.turno=a.id}
   }
   if(E.juego==='tuti'){
     const d=E.d;
@@ -75,7 +92,7 @@ function procesar(a){
   if(E.juego==='bingo'&&a.t==='bingo'&&!E.d.gana){
     const s=new Set([0,...E.d.bolas]),i=[0,1,2,3,4];
     const lineas=[...i.map(f=>i.map(c=>f*5+c)),...i.map(c=>i.map(f=>f*5+c)),i.map(k=>k*6),i.map(k=>k*4+4)];
-    if(lineas.some(l=>l.every(k=>s.has(a.c[k]))))E.d.gana=a.id;
+    if(lineas.some(l=>l.every(k=>s.has(a.c[k])))){E.d.gana=a.id;E.j[a.id].p+=100;guardar(a.id,'bingo',100)}
   }
   publicar();
 }
@@ -83,10 +100,12 @@ const limpio=t=>(t||'').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\
 function puntuar(){
   if(E.juego!=='tuti'||E.d.fase!=='cerrar')return;
   const d=E.d,l=d.letra.toLowerCase();
+  const antes=Object.fromEntries(Object.entries(E.j).map(([id,j])=>[id,j.p]));
   CATS.forEach((_,i)=>{
     const v=Object.entries(d.r).map(([id,r])=>[id,limpio(r[i])]).filter(x=>x[1].length>1&&x[1][0]===l);
     v.forEach(([id,p])=>E.j[id].p+=v.filter(x=>x[1]===p).length>1?50:100);
   });
+  Object.keys(d.r).forEach(id=>{const p=E.j[id].p-(antes[id]||0);if(p)guardar(id,'tuti',p)});
   d.fase='fin';publicar();
 }
 function iniciar(juego){
