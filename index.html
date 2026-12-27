@@ -1,196 +1,151 @@
 <!doctype html>
 <html lang="es"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sala de juegos</title>
+<title>Bingo Neón</title>
 <style>
-:root{color-scheme:light dark;--a:#5b45e0}
-body{font:17px/1.5 system-ui,sans-serif;max-width:480px;margin:auto;padding:16px}
-input,button{font:inherit;padding:10px;margin:4px 0;border-radius:10px;border:2px solid var(--a);box-sizing:border-box}
-input{width:100%}
-button{background:var(--a);color:#fff;font-weight:700;cursor:pointer}
-button:disabled{opacity:.4}
-.carton{display:grid;grid-template-columns:repeat(5,1fr);gap:4px}
-.carton button{background:transparent;color:inherit}
-.carton button.si{background:#ffcc33;color:#000}
-#aviso{font-weight:700}
-.tablero{display:grid;grid-template-columns:repeat(16,1fr);gap:2px;font-size:11px;text-align:center}
-.tablero span{padding:4px 0;border-radius:4px;border:1px solid #8885}
-.tablero b{color:var(--a);font-size:15px}
-.tablero .si{background:#ffcc33;color:#000;font-weight:700}
-.letras{text-align:center;font-weight:800;font-size:24px}
+@property --g{syntax:'<angle>';inherits:false;initial-value:0deg}
+body{font:16px/1.4 system-ui,sans-serif;background:radial-gradient(circle at 50% 0,#2b1769,#090720 70%);background-color:#090720;color:#fff;max-width:460px;margin:auto;padding:14px;min-height:100vh;text-align:center}
+h1{font-size:40px;margin:6px 0;text-shadow:0 0 8px #0ff,0 0 24px #f0f}
+input,button,select{font:inherit;box-sizing:border-box;border-radius:12px;padding:12px;margin:4px 0;border:1px solid #7d6bff;background:#171240;color:#fff}
+input,#lobby button{width:100%}
+button{cursor:pointer;font-weight:800}
+.grande{width:100%;background:linear-gradient(90deg,#f0a,#70f,#0bf);border:0;font-size:20px}
+#bola{width:110px;height:110px;margin:8px auto;border-radius:50%;display:grid;place-items:center;font-size:34px;font-weight:900;background:radial-gradient(circle at 35% 30%,#fff,#ffd83d 45%,#e06c00);color:#200a3a;box-shadow:0 0 30px #ffb300}
+.g5{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.g5 b{font-size:30px;text-shadow:0 0 10px #0ff}
+.g5 button{aspect-ratio:1;font-size:22px;padding:0;margin:0}
+.g5 button.si{background:#ffd83d;color:#200a3a}
+.g5 button.rgb,.luz{border:0;color:#fff;text-shadow:0 1px 3px #000;background:conic-gradient(from var(--g),#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00);animation:giro 1s linear infinite;box-shadow:0 0 16px #0ff}
+.luz{border-radius:14px;padding:8px;font-size:22px;font-weight:900}
+@keyframes giro{to{--g:360deg}}
+@media(prefers-reduced-motion:reduce){.g5 button.rgb,.luz{animation:none}}
+.tablero{display:grid;grid-template-columns:repeat(16,1fr);gap:2px;font-size:10px;margin-top:12px}
+.tablero span{padding:3px 0;border-radius:4px;background:#ffffff14}
+.tablero .si{background:#0ff;color:#000;font-weight:800}
+li{list-style:none}
 </style></head><body>
-<h1>Sala de juegos</h1>
-<p id="aviso"></p>
+<h1>BINGO NEÓN</h1>
+<p id="aviso">Gana el primero en completar 3 líneas.</p>
 <div id="lobby">
 <input id="nombre" placeholder="Tu nombre" maxlength="15">
-<button id="crear">Crear sala</button>
+<button id="crear" class="grande">Crear sala</button>
 <input id="codigo" placeholder="Código de sala" maxlength="4">
 <button id="unirse">Unirme</button>
 </div>
 <div id="juego"></div>
 <button id="ver">Ver ranking</button>
-<ol id="ranking"></ol>
+<ul id="ranking"></ul>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
-// ▼ PEGA AQUÍ TUS DATOS DE SUPABASE (Project Settings → API)
 const SUPABASE_URL='https://dbirhkvjtoskplopgrcy.supabase.co';
 const SUPABASE_KEY='sb_publishable_6hshHKvlCb3SAm9fkTsEzA_Ma8Ouq8E';
-
+const META=3;
 const $=i=>document.getElementById(i);
+const sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
 const yo=Math.random().toString(36).slice(2,10);
-const CATS=['Nombre','Fruta o verdura','Animal','País o ciudad','Cosa'];
-let sb,ch,host=false,nombre='',sala='',E=null,secreto=0,carton=[],marcas=new Set(),ronda=-1,enviada=-1,vista='';
+const F=[0,1,2,3,4];
+const LINEAS=[...F.map(c=>F.map(f=>f*5+c)),...F.map(f=>F.map(c=>f*5+c)),F.map(k=>k*6),F.map(k=>k*4+4)];
+let ch,host=false,nombre='',sala='',E=null,carton=[],marcas,ronda=-1,pedidas,reloj,cantada='',ritmo=3000;
 const aviso=t=>$('aviso').textContent=t;
-function el(tag,texto,clic){const e=document.createElement(tag);if(texto!=null)e.textContent=texto;if(clic)e.onclick=clic;return e}
+function el(tag,texto,clase){const e=document.createElement(tag);if(texto!=null)e.textContent=texto;if(clase)e.className=clase;return e}
 const enviar=(event,payload)=>ch.send({type:'broadcast',event,payload});
-const accion=a=>enviar('accion',{...a,id:yo,nombre});
 const publicar=()=>enviar('estado',E);
+const letra=n=>'BINGO'[(n-1)/15|0];
 
 function entrar(codigo,crea){
   nombre=$('nombre').value.trim();
   if(!nombre||!/^[A-Z0-9]{4}$/.test(codigo))return aviso('Escribe tu nombre y un código de 4 caracteres.');
-  if(!SUPABASE_URL)return aviso('Falta poner la URL y la clave de Supabase en el archivo.');
-  sb=sb||supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
   host=crea;sala=codigo;
-  if(host)E={juego:null,j:{[yo]:{n:nombre,p:0}},n:0};
-  ch=sb.channel('sala-'+sala,{config:{broadcast:{self:true}}});
+  if(host)E={n:0,fase:'espera',bolas:[],gana:null,j:{[yo]:{n:nombre,p:0,l:0}}};
+  ch=sb.channel('bingo-'+sala,{config:{broadcast:{self:true}}});
   ch.on('broadcast',{event:'estado'},m=>{E=m.payload;pintar()})
     .on('broadcast',{event:'accion'},m=>{if(host)procesar(m.payload)})
     .subscribe(s=>{
-      if(s==='SUBSCRIBED'){$('lobby').hidden=true;aviso('Conectando con la sala…');host?publicar():accion({t:'entrar'})}
-      else if(s!=='CLOSED')aviso('Error de conexión. Revisa la URL, la clave y tu internet.');
+      if(s==='SUBSCRIBED'){$('lobby').hidden=true;aviso('Conectando…');host?publicar():enviar('accion',{t:'entrar',id:yo,nombre})}
+      else if(s!=='CLOSED')aviso('Error de conexión. Revisa tu internet.');
     });
 }
 $('crear').onclick=()=>entrar(Math.random().toString(36).slice(2,6).toUpperCase().padEnd(4,'X'),true);
 $('unirse').onclick=()=>entrar($('codigo').value.trim().toUpperCase(),false);
 
-async function guardar(id,juego,puntos){
-  const {error}=await sb.from('puntajes').insert({nombre:E.j[id].n,juego,puntos});
+// El anfitrión verifica las líneas, da puntos y decide el ganador
+function procesar(a){
+  if(a.t==='entrar')E.j[a.id]=E.j[a.id]||{n:a.nombre,p:0,l:0,h:[]};
+  const j=E.j[a.id];
+  if(a.t==='linea'&&j&&E.fase==='juego'&&a.n===E.n){
+    const s=new Set([0,...E.bolas]);
+    j.h=j.h||[];
+    if(!j.h.includes(a.i)&&LINEAS[a.i].every(k=>s.has(a.c[k]))){
+      j.h.push(a.i);j.l=j.h.length;j.p+=20;
+      if(j.l>=META){j.p+=100;E.gana=a.id;E.fase='fin';clearInterval(reloj);guardar()}
+    }
+  }
+  publicar();
+}
+async function guardar(){
+  const filas=Object.values(E.j).map(j=>({nombre:j.n,juego:'bingo',puntos:j.p-(j.antes||0)})).filter(f=>f.puntos);
+  const {error}=await sb.from('puntajes').insert(filas);
   if(error)aviso('No se guardaron los puntos. ¿Ejecutaste el SQL?');
 }
-$('ver').onclick=async()=>{
-  if(!SUPABASE_URL)return aviso('Falta poner la URL y la clave de Supabase en el archivo.');
-  sb=sb||supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
-  const {data,error}=await sb.from('puntajes').select('nombre,puntos').order('id',{ascending:false}).limit(1000);
-  if(error)return aviso('No se pudo leer el ranking. ¿Ejecutaste el SQL?');
-  const t={};
-  data.forEach(x=>{const k=limpio(x.nombre);t[k]=t[k]||{n:x.nombre,p:0};t[k].p+=x.puntos});
-  const l=Object.values(t).sort((a,b)=>b.p-a.p);
-  $('ranking').replaceChildren(...(l.length?l.map(x=>el('li',x.n+': '+x.p+' puntos')):[el('p','Todavía no hay puntos.')]));
-};
-
-// Solo el navegador que creó la sala decide el estado del juego
-function procesar(a){
-  if(a.t==='entrar')E.j[a.id]=E.j[a.id]||{n:a.nombre,p:0};
-  if(E.juego==='num'){
-    const d=E.d,pend=d.g.some(x=>x.r===null);
-    if(a.t==='listo'&&d.par.includes(a.id))d.ok[a.id]=true;
-    if(a.t==='adivina'&&a.id===d.turno&&!pend&&!d.gana)d.g.push({by:a.id,v:a.v,r:null});
-    const u=d.g[d.g.length-1];
-    if(a.t==='resp'&&u&&u.r===null&&a.id!==u.by&&d.par.includes(a.id)){u.r=a.r;if(a.r===0){d.gana=u.by;E.j[u.by].p+=100;guardar(u.by,'num',100)}else d.turno=a.id}
-  }
-  if(E.juego==='tuti'){
-    const d=E.d;
-    if(a.t==='stop'&&d.fase==='escribir'){d.fase='cerrar';setTimeout(puntuar,3000)}
-    if(a.t==='resps'&&d.fase==='cerrar')d.r[a.id]=a.v;
-  }
-  if(E.juego==='bingo'&&a.t==='bingo'&&!E.d.gana){
-    const s=new Set([0,...E.d.bolas]),i=[0,1,2,3,4];
-    const lineas=[...i.map(f=>i.map(c=>f*5+c)),...i.map(c=>i.map(f=>f*5+c)),i.map(k=>k*6),i.map(k=>k*4+4)];
-    if(lineas.some(l=>l.every(k=>s.has(a.c[k])))){E.d.gana=a.id;E.j[a.id].p+=100;guardar(a.id,'bingo',100)}
-  }
-  publicar();
-}
-const limpio=t=>(t||'').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
-function puntuar(){
-  if(E.juego!=='tuti'||E.d.fase!=='cerrar')return;
-  const d=E.d,l=d.letra.toLowerCase();
-  const antes=Object.fromEntries(Object.entries(E.j).map(([id,j])=>[id,j.p]));
-  CATS.forEach((_,i)=>{
-    const v=Object.entries(d.r).map(([id,r])=>[id,limpio(r[i])]).filter(x=>x[1].length>1&&x[1][0]===l);
-    v.forEach(([id,p])=>E.j[id].p+=v.filter(x=>x[1]===p).length>1?50:100);
-  });
-  Object.keys(d.r).forEach(id=>{const p=E.j[id].p-(antes[id]||0);if(p)guardar(id,'tuti',p)});
-  d.fase='fin';publicar();
-}
-function iniciar(juego){
-  const ids=Object.keys(E.j);
-  if(juego==='num'&&ids.length<2)return aviso('Para este juego se necesitan 2 jugadores.');
-  E.juego=juego;E.n++;
-  if(juego==='num')E.d={par:ids.slice(0,2),ok:{},g:[],turno:yo,gana:null};
-  if(juego==='tuti')E.d={fase:'escribir',letra:'ABCDEFGHILMNOPRST'[Math.random()*17|0],r:{}};
-  if(juego==='bingo')E.d={bolas:[],gana:null};
+function iniciar(){
+  Object.values(E.j).forEach(j=>{j.antes=j.p;j.l=0;j.h=[]});
+  E.n++;E.fase='juego';E.bolas=[];E.gana=null;
   clearInterval(reloj);
-  if(juego==='bingo')reloj=setInterval(sacarBola,5000);
+  reloj=setInterval(()=>{
+    if(E.bolas.length>=75){clearInterval(reloj);E.fase='fin';guardar()}
+    else{let n;do n=1+Math.random()*75|0;while(E.bolas.includes(n));E.bolas.push(n)}
+    publicar();
+  },ritmo);
   publicar();
-}
-let reloj,cantada=0;
-// El anfitrión saca una bola sola cada 5 segundos
-function sacarBola(){
-  const d=E.d;
-  if(E.juego!=='bingo'||d.gana||d.bolas.length>=75)return clearInterval(reloj);
-  let n;do n=1+Math.random()*75|0;while(d.bolas.includes(n));
-  d.bolas.push(n);publicar();
-}
-function cantar(n){
-  if(!window.speechSynthesis)return;
-  const v=new SpeechSynthesisUtterance('BINGO'[(n-1)/15|0]+', '+n);v.lang='es-ES';
-  speechSynthesis.cancel();speechSynthesis.speak(v);
 }
 function nuevoCarton(){
-  const cols=[0,1,2,3,4].map(c=>Array.from({length:15},(_,i)=>c*15+i+1).sort(()=>Math.random()-.5));
+  const cols=F.map(c=>Array.from({length:15},(_,i)=>c*15+i+1).sort(()=>Math.random()-.5));
   carton=Array.from({length:25},(_,k)=>k===12?0:cols[k%5][k/5|0]);
+  marcas=new Set([0]);pedidas=new Set();
 }
-
+const completas=()=>LINEAS.map((l,i)=>l.every(k=>marcas.has(carton[k]))?i:-1).filter(i=>i>=0);
+function marcar(n){
+  if(E.fase!=='juego'||!E.bolas.includes(n))return;
+  marcas.add(n);
+  completas().forEach(i=>{if(!pedidas.has(i)){pedidas.add(i);navigator.vibrate?.(200);enviar('accion',{t:'linea',id:yo,n:E.n,i,c:carton})}});
+  pintar();
+}
 function pintar(){
-  const nom=id=>E.j[id]?.n||'?',d=E.d,z=$('juego');
-  aviso('Sala '+sala);
-  if(E.n!==ronda){ronda=E.n;secreto=0;marcas=new Set([0]);nuevoCarton();vista=''}
-  // Al pulsar Stop se envían las respuestas antes de redibujar
-  if(E.juego==='tuti'&&d.fase==='cerrar'&&enviada!==E.n){enviada=E.n;accion({t:'resps',v:CATS.map((_,i)=>$('c'+i)?.value||'')})}
-  // No redibujar mientras se escribe en tutifruti
-  const clave=E.juego==='tuti'?E.n+d.fase:'';
-  if(clave&&clave===vista)return;
-  vista=clave;z.replaceChildren();
+  if(E.n!==ronda){ronda=E.n;nuevoCarton()}
+  aviso('Sala '+sala+' · Meta: '+META+' líneas');
+  const z=$('juego'),u=E.bolas.at(-1);z.replaceChildren();
   const add=(...x)=>z.append(...x);
-  add(el('p','Jugadores: '+Object.values(E.j).map(j=>j.n+' ('+j.p+')').join(', ')));
-  if(host)add(el('button','Adivina el número',()=>iniciar('num')),el('button','Tutifruti',()=>iniciar('tuti')),el('button','Bingo',()=>iniciar('bingo')));
-  if(!E.juego)return add(el('p',host?'Comparte el código y elige un juego.':'Esperando que el anfitrión elija un juego…'));
-  if(E.juego==='num'){
-    if(!d.par.includes(yo))return add(el('p','Este juego es de 2 jugadores. Te toca mirar.'));
-    const u=d.g[d.g.length-1];
-    if(u&&u.r===null&&u.by!==yo&&secreto){accion({t:'resp',r:Math.sign(secreto-u.v)})}
-    const listos=d.par.every(i=>d.ok[i]),i=el('input');i.type='number';i.id='num';i.placeholder='1–100';
-    const b=el('button',secreto?'Adivinar':'Guardar mi número',()=>{
-      const v=+i.value;if(!Number.isInteger(v)||v<1||v>100)return aviso('Escribe un número del 1 al 100.');
-      if(secreto)accion({t:'adivina',v});else{secreto=v;accion({t:'listo'})}
-      b.disabled=true;
-    });
-    b.disabled=!!secreto&&(!listos||d.turno!==yo||u?.r===null);
-    add(el('h2',d.gana?'Ganó '+nom(d.gana):!secreto?'Elige tu número secreto':!listos?'Esperando a tu rival…':d.turno===yo?'Tu turno':'Turno de tu rival'));
-    if(!d.gana)add(i,b);
-    d.g.slice().reverse().forEach(g=>add(el('p',nom(g.by)+': '+g.v+' → '+(g.r===null?'…':g.r===0?'¡Correcto!':g.r>0?'es mayor':'es menor'))));
+  if(E.gana)add(el('div','🏆 ¡Ganó '+E.j[E.gana].n+'!','luz'));
+  Object.values(E.j).sort((a,b)=>b.l-a.l||b.p-a.p).forEach((j,i)=>add(el('div',(i+1)+'. '+j.n+' — '+'★'.repeat(j.l)+'☆'.repeat(Math.max(0,META-j.l))+' — '+j.p+' pts')));
+  if(host&&E.fase!=='juego'){
+    const s=el('select');
+    [[2000,'Turbo'],[3000,'Rápido'],[5000,'Normal']].forEach(([v,t])=>{const o=el('option',t);o.value=v;s.append(o)});
+    s.value=ritmo;s.onchange=()=>ritmo=+s.value;
+    const b=el('button',E.n?'Jugar otra vez':'¡Empezar!','grande');b.onclick=iniciar;add(s,b);
   }
-  if(E.juego==='tuti'){
-    add(el('h2','Letra '+d.letra));
-    if(d.fase==='escribir'){
-      CATS.forEach((c,k)=>{const i=el('input');i.id='c'+k;i.placeholder=c;add(i)});
-      add(el('button','¡Stop!',()=>accion({t:'stop'})));
-    }else if(d.fase==='cerrar')add(el('p','Contando puntos…'));
-    else Object.entries(d.r).forEach(([id,r])=>add(el('p',nom(id)+': '+r.map(x=>x||'—').join(', '))));
-  }
-  if(E.juego==='bingo'){
-    const ultima=d.bolas.at(-1),marca=E.n+'-'+d.bolas.length;
-    if(ultima&&!d.gana&&cantada!==marca){cantada=marca;cantar(ultima)}
-    add(el('h2',d.gana?'¡Bingo de '+nom(d.gana)+'!':'Bola: '+(ultima?'BINGO'[(ultima-1)/15|0]+' '+ultima:'—')));
-    const t=el('div');t.className='tablero';
-    [...'BINGO'].forEach((letra,f)=>{t.append(el('b',letra));for(let k=1;k<=15;k++){const n=f*15+k,c=el('span',n);if(d.bolas.includes(n))c.className='si';t.append(c)}});
-    add(t,el('h3','Tu cartón'));
-    const h=el('div');h.className='carton letras';[...'BINGO'].forEach(x=>h.append(el('span',x)));add(h);
-    const g=el('div');g.className='carton';
-    carton.forEach(n=>{const b=el('button',n||'★',()=>{if(d.bolas.includes(n)){marcas.add(n);pintar()}});if(marcas.has(n))b.className='si';g.append(b)});
-    add(g);
-    if(!d.gana)add(el('button','¡Bingo!',()=>accion({t:'bingo',c:carton})));
+  if(E.fase==='espera')return add(el('p','Comparte el código. Esperando el inicio…'));
+  const bola=el('div',u?letra(u)+u:'—');bola.id='bola';add(bola);
+  const g=el('div',null,'g5'),listas=completas();
+  [...'BINGO'].forEach(x=>g.append(el('b',x)));
+  carton.forEach((n,k)=>{
+    const luz=listas.some(i=>LINEAS[i].includes(k));
+    const b=el('button',n||'★',luz?'rgb':marcas.has(n)?'si':'');b.onclick=()=>marcar(n);g.append(b);
+  });
+  const t=el('div',null,'tablero');
+  [...'BINGO'].forEach((x,f)=>{t.append(el('b',x));for(let k=1;k<=15;k++){const n=f*15+k;t.append(el('span',n,E.bolas.includes(n)?'si':''))}});
+  add(g,t);
+  const marca=E.n+'-'+E.bolas.length;
+  if(u&&E.fase==='juego'&&cantada!==marca&&window.speechSynthesis){
+    cantada=marca;const v=new SpeechSynthesisUtterance(letra(u)+', '+u);v.lang='es-ES';v.rate=1.2;
+    speechSynthesis.cancel();speechSynthesis.speak(v);
   }
 }
+$('ver').onclick=async()=>{
+  const {data,error}=await sb.from('puntajes').select('nombre,puntos').eq('juego','bingo').order('id',{ascending:false}).limit(1000);
+  if(error)return aviso('No se pudo leer el ranking. ¿Ejecutaste el SQL?');
+  const t={};
+  data.forEach(x=>{const k=x.nombre.trim().toLowerCase();t[k]=t[k]||{n:x.nombre,p:0};t[k].p+=x.puntos});
+  const l=Object.values(t).sort((a,b)=>b.p-a.p).slice(0,10);
+  $('ranking').replaceChildren(...(l.length?l.map((x,i)=>el('li',(i+1)+'. '+x.n+': '+x.p+' puntos')):[el('li','Todavía no hay puntos.')]));
+};
 </script></body></html>
